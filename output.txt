@@ -1,0 +1,368 @@
+
+=== 1. HAZIRLIQ ===
+setir: 5585454 partition: 6
+root
+ |-- trip_id: long (nullable = true)
+ |-- pickup_ts: timestamp_ntz (nullable = true)
+ |-- pickup_zone: long (nullable = true)
+ |-- distance_km: double (nullable = true)
+ |-- fare: double (nullable = true)
+ |-- payment: string (nullable = true)
+
+
+=== 2. TEMIZLEME ===
++-------+-------+
+|payment|  count|
++-------+-------+
+|   cash|1395734|
+|    app|1397771|
+|   card|1396243|
+|  CARD |1395706|
++-------+-------+
+
+menfi fare: 11153
+sifir fare: 0
+distance<=0: 9
+null: 0
+dublikat: 0
+temiz setir: 5574292
++-------+-------+
+|payment|  count|
++-------+-------+
+|   cash|1393007|
+|    app|1394977|
+|   card|2786308|
++-------+-------+
+
+
+=== 3. JOIN ===
+== Physical Plan ==
+AdaptiveSparkPlan (12)
++- HashAggregate (11)
+   +- Exchange (10)
+      +- HashAggregate (9)
+         +- Project (8)
+            +- BroadcastHashJoin Inner BuildRight (7)
+               :- Project (3)
+               :  +- Filter (2)
+               :     +- Scan parquet  (1)
+               +- BroadcastExchange (6)
+                  +- Filter (5)
+                     +- Scan csv  (4)
+
+
+(1) Scan parquet 
+Output [4]: [pickup_ts#1, pickup_zone#2L, distance_km#3, fare#4]
+Batched: true
+Location: InMemoryFileIndex [file:/home/farhad/de-w5-2026201147/trips_2026201147]
+PushedFilters: [IsNotNull(fare), IsNotNull(distance_km), GreaterThan(fare,0.0), GreaterThan(distance_km,0.0), IsNotNull(pickup_zone)]
+ReadSchema: struct<pickup_ts:timestamp_ntz,pickup_zone:bigint,distance_km:double,fare:double>
+
+(2) Filter
+Input [4]: [pickup_ts#1, pickup_zone#2L, distance_km#3, fare#4]
+Condition : ((((isnotnull(fare#4) AND isnotnull(distance_km#3)) AND (fare#4 > 0.0)) AND (distance_km#3 > 0.0)) AND isnotnull(pickup_zone#2L))
+
+(3) Project
+Output [4]: [pickup_zone#2L, cast(distance_km#3 as decimal(10,2)) AS distance_km#121, cast(fare#4 as decimal(12,2)) AS fare#114, cast(pickup_ts#1 as date) AS gun#128]
+Input [4]: [pickup_ts#1, pickup_zone#2L, distance_km#3, fare#4]
+
+(4) Scan csv 
+Output [2]: [zone_id#187, district#188]
+Batched: false
+Location: InMemoryFileIndex [file:/home/farhad/de-w5-2026201147/zones_2026201147.csv]
+PushedFilters: [IsNotNull(zone_id)]
+ReadSchema: struct<zone_id:int,district:string>
+
+(5) Filter
+Input [2]: [zone_id#187, district#188]
+Condition : isnotnull(zone_id#187)
+
+(6) BroadcastExchange
+Input [2]: [zone_id#187, district#188]
+Arguments: HashedRelationBroadcastMode(List(cast(input[0, int, false] as bigint)),false), [plan_id=588]
+
+(7) BroadcastHashJoin
+Left keys [1]: [pickup_zone#2L]
+Right keys [1]: [cast(zone_id#187 as bigint)]
+Join type: Inner
+Join condition: None
+
+(8) Project
+Output [4]: [distance_km#121, fare#114, gun#128, district#188]
+Input [6]: [pickup_zone#2L, distance_km#121, fare#114, gun#128, zone_id#187, district#188]
+
+(9) HashAggregate
+Input [4]: [distance_km#121, fare#114, gun#128, district#188]
+Keys [2]: [district#188, gun#128]
+Functions [3]: [partial_count(1), partial_sum(fare#114), partial_avg(UnscaledValue(distance_km#121))]
+Aggregate Attributes [5]: [count#230L, sum#231, isEmpty#232, sum#233, count#234L]
+Results [7]: [district#188, gun#128, count#235L, sum#236, isEmpty#237, sum#238, count#239L]
+
+(10) Exchange
+Input [7]: [district#188, gun#128, count#235L, sum#236, isEmpty#237, sum#238, count#239L]
+Arguments: hashpartitioning(district#188, gun#128, 200), ENSURE_REQUIREMENTS, [plan_id=593]
+
+(11) HashAggregate
+Input [7]: [district#188, gun#128, count#235L, sum#236, isEmpty#237, sum#238, count#239L]
+Keys [2]: [district#188, gun#128]
+Functions [3]: [count(1), sum(fare#114), avg(UnscaledValue(distance_km#121))]
+Aggregate Attributes [3]: [count(1)#219L, sum(fare#114)#221, avg(UnscaledValue(distance_km#121))#223]
+Results [5]: [district#188, gun#128, count(1)#219L AS gedis#220L, sum(fare#114)#221 AS gelir#222, cast((avg(UnscaledValue(distance_km#121))#223 / 100.0) as decimal(14,6)) AS orta_mesafe#224]
+
+(12) AdaptiveSparkPlan
+Output [5]: [district#188, gun#128, gedis#220L, gelir#222, orta_mesafe#224]
+Arguments: isFinalPlan=false
+
+
++--------+----------+-----+--------+-----------+
+|district|       gun|gedis|   gelir|orta_mesafe|
++--------+----------+-----+--------+-----------+
+| rayon_1|2026-01-01| 3018|19442.49|   4.981412|
+| rayon_1|2026-01-02| 3018|19563.91|   4.963038|
+| rayon_1|2026-01-03| 3053|19912.38|   5.021438|
+| rayon_1|2026-01-04| 3055|19799.59|   4.972435|
+| rayon_1|2026-01-05| 2959|19196.82|   4.966536|
+| rayon_1|2026-01-06| 3042|19848.15|   5.032202|
+| rayon_1|2026-01-07| 3137|20522.50|   5.047204|
+| rayon_1|2026-01-08| 3031|19690.46|   5.042676|
+| rayon_1|2026-01-09| 2997|19551.69|   4.998705|
+| rayon_1|2026-01-10| 3090|20021.75|   4.976152|
++--------+----------+-----+--------+-----------+
+only showing top 10 rows
+
+broadcast: 2.21 san
+== Physical Plan ==
+AdaptiveSparkPlan (15)
++- HashAggregate (14)
+   +- Exchange (13)
+      +- HashAggregate (12)
+         +- Project (11)
+            +- SortMergeJoin Inner (10)
+               :- Sort (5)
+               :  +- Exchange (4)
+               :     +- Project (3)
+               :        +- Filter (2)
+               :           +- Scan parquet  (1)
+               +- Sort (9)
+                  +- Exchange (8)
+                     +- Filter (7)
+                        +- Scan csv  (6)
+
+
+(1) Scan parquet 
+Output [4]: [pickup_ts#1, pickup_zone#2L, distance_km#3, fare#4]
+Batched: true
+Location: InMemoryFileIndex [file:/home/farhad/de-w5-2026201147/trips_2026201147]
+PushedFilters: [IsNotNull(fare), IsNotNull(distance_km), GreaterThan(fare,0.0), GreaterThan(distance_km,0.0), IsNotNull(pickup_zone)]
+ReadSchema: struct<pickup_ts:timestamp_ntz,pickup_zone:bigint,distance_km:double,fare:double>
+
+(2) Filter
+Input [4]: [pickup_ts#1, pickup_zone#2L, distance_km#3, fare#4]
+Condition : ((((isnotnull(fare#4) AND isnotnull(distance_km#3)) AND (fare#4 > 0.0)) AND (distance_km#3 > 0.0)) AND isnotnull(pickup_zone#2L))
+
+(3) Project
+Output [4]: [pickup_zone#2L, cast(distance_km#3 as decimal(10,2)) AS distance_km#121, cast(fare#4 as decimal(12,2)) AS fare#114, cast(pickup_ts#1 as date) AS gun#128]
+Input [4]: [pickup_ts#1, pickup_zone#2L, distance_km#3, fare#4]
+
+(4) Exchange
+Input [4]: [pickup_zone#2L, distance_km#121, fare#114, gun#128]
+Arguments: hashpartitioning(pickup_zone#2L, 200), ENSURE_REQUIREMENTS, [plan_id=1228]
+
+(5) Sort
+Input [4]: [pickup_zone#2L, distance_km#121, fare#114, gun#128]
+Arguments: [pickup_zone#2L ASC NULLS FIRST], false, 0
+
+(6) Scan csv 
+Output [2]: [zone_id#187, district#188]
+Batched: false
+Location: InMemoryFileIndex [file:/home/farhad/de-w5-2026201147/zones_2026201147.csv]
+PushedFilters: [IsNotNull(zone_id)]
+ReadSchema: struct<zone_id:int,district:string>
+
+(7) Filter
+Input [2]: [zone_id#187, district#188]
+Condition : isnotnull(zone_id#187)
+
+(8) Exchange
+Input [2]: [zone_id#187, district#188]
+Arguments: hashpartitioning(cast(zone_id#187 as bigint), 200), ENSURE_REQUIREMENTS, [plan_id=1229]
+
+(9) Sort
+Input [2]: [zone_id#187, district#188]
+Arguments: [cast(zone_id#187 as bigint) ASC NULLS FIRST], false, 0
+
+(10) SortMergeJoin
+Left keys [1]: [pickup_zone#2L]
+Right keys [1]: [cast(zone_id#187 as bigint)]
+Join type: Inner
+Join condition: None
+
+(11) Project
+Output [4]: [distance_km#121, fare#114, gun#128, district#188]
+Input [6]: [pickup_zone#2L, distance_km#121, fare#114, gun#128, zone_id#187, district#188]
+
+(12) HashAggregate
+Input [4]: [distance_km#121, fare#114, gun#128, district#188]
+Keys [2]: [district#188, gun#128]
+Functions [3]: [partial_count(1), partial_sum(fare#114), partial_avg(UnscaledValue(distance_km#121))]
+Aggregate Attributes [5]: [count#386L, sum#387, isEmpty#388, sum#389, count#390L]
+Results [7]: [district#188, gun#128, count#391L, sum#392, isEmpty#393, sum#394, count#395L]
+
+(13) Exchange
+Input [7]: [district#188, gun#128, count#391L, sum#392, isEmpty#393, sum#394, count#395L]
+Arguments: hashpartitioning(district#188, gun#128, 200), ENSURE_REQUIREMENTS, [plan_id=1236]
+
+(14) HashAggregate
+Input [7]: [district#188, gun#128, count#391L, sum#392, isEmpty#393, sum#394, count#395L]
+Keys [2]: [district#188, gun#128]
+Functions [3]: [count(1), sum(fare#114), avg(UnscaledValue(distance_km#121))]
+Aggregate Attributes [3]: [count(1)#375L, sum(fare#114)#377, avg(UnscaledValue(distance_km#121))#379]
+Results [5]: [district#188, gun#128, count(1)#375L AS gedis#376L, sum(fare#114)#377 AS gelir#378, cast((avg(UnscaledValue(distance_km#121))#379 / 100.0) as decimal(14,6)) AS orta_mesafe#380]
+
+(15) AdaptiveSparkPlan
+Output [5]: [district#188, gun#128, gedis#376L, gelir#378, orta_mesafe#380]
+Arguments: isFinalPlan=false
+
+
+broadcastsiz: 10.76 san
+== Physical Plan ==
+AdaptiveSparkPlan (12)
++- HashAggregate (11)
+   +- Exchange (10)
+      +- HashAggregate (9)
+         +- Project (8)
+            +- BroadcastHashJoin Inner BuildRight (7)
+               :- Project (3)
+               :  +- Filter (2)
+               :     +- Scan parquet  (1)
+               +- BroadcastExchange (6)
+                  +- Filter (5)
+                     +- Scan csv  (4)
+
+
+(1) Scan parquet 
+Output [4]: [pickup_ts#1, pickup_zone#2L, distance_km#3, fare#4]
+Batched: true
+Location: InMemoryFileIndex [file:/home/farhad/de-w5-2026201147/trips_2026201147]
+PushedFilters: [IsNotNull(fare), IsNotNull(distance_km), GreaterThan(fare,0.0), GreaterThan(distance_km,0.0), IsNotNull(pickup_zone)]
+ReadSchema: struct<pickup_ts:timestamp_ntz,pickup_zone:bigint,distance_km:double,fare:double>
+
+(2) Filter
+Input [4]: [pickup_ts#1, pickup_zone#2L, distance_km#3, fare#4]
+Condition : ((((isnotnull(fare#4) AND isnotnull(distance_km#3)) AND (fare#4 > 0.0)) AND (distance_km#3 > 0.0)) AND isnotnull(pickup_zone#2L))
+
+(3) Project
+Output [4]: [pickup_zone#2L, cast(distance_km#3 as decimal(10,2)) AS distance_km#121, cast(fare#4 as decimal(12,2)) AS fare#114, cast(pickup_ts#1 as date) AS gun#128]
+Input [4]: [pickup_ts#1, pickup_zone#2L, distance_km#3, fare#4]
+
+(4) Scan csv 
+Output [2]: [zone_id#187, district#188]
+Batched: false
+Location: InMemoryFileIndex [file:/home/farhad/de-w5-2026201147/zones_2026201147.csv]
+PushedFilters: [IsNotNull(zone_id)]
+ReadSchema: struct<zone_id:int,district:string>
+
+(5) Filter
+Input [2]: [zone_id#187, district#188]
+Condition : isnotnull(zone_id#187)
+
+(6) BroadcastExchange
+Input [2]: [zone_id#187, district#188]
+Arguments: HashedRelationBroadcastMode(List(cast(input[0, int, false] as bigint)),false), [plan_id=1942]
+
+(7) BroadcastHashJoin
+Left keys [1]: [pickup_zone#2L]
+Right keys [1]: [cast(zone_id#187 as bigint)]
+Join type: Inner
+Join condition: None
+
+(8) Project
+Output [4]: [distance_km#121, fare#114, gun#128, district#188]
+Input [6]: [pickup_zone#2L, distance_km#121, fare#114, gun#128, zone_id#187, district#188]
+
+(9) HashAggregate
+Input [4]: [distance_km#121, fare#114, gun#128, district#188]
+Keys [2]: [district#188, gun#128]
+Functions [3]: [partial_count(1), partial_sum(fare#114), partial_avg(UnscaledValue(distance_km#121))]
+Aggregate Attributes [5]: [count#476L, sum#477, isEmpty#478, sum#479, count#480L]
+Results [7]: [district#188, gun#128, count#481L, sum#482, isEmpty#483, sum#484, count#485L]
+
+(10) Exchange
+Input [7]: [district#188, gun#128, count#481L, sum#482, isEmpty#483, sum#484, count#485L]
+Arguments: hashpartitioning(district#188, gun#128, 200), ENSURE_REQUIREMENTS, [plan_id=1947]
+
+(11) HashAggregate
+Input [7]: [district#188, gun#128, count#481L, sum#482, isEmpty#483, sum#484, count#485L]
+Keys [2]: [district#188, gun#128]
+Functions [3]: [count(1), sum(fare#114), avg(UnscaledValue(distance_km#121))]
+Aggregate Attributes [3]: [count(1)#468L, sum(fare#114)#469, avg(UnscaledValue(distance_km#121))#470]
+Results [5]: [district#188, gun#128, count(1)#468L AS gedis#465L, sum(fare#114)#469 AS gelir#466, cast((avg(UnscaledValue(distance_km#121))#470 / 100.0) as decimal(14,6)) AS orta_mesafe#467]
+
+(12) AdaptiveSparkPlan
+Output [5]: [district#188, gun#128, gedis#465L, gelir#466, orta_mesafe#467]
+Arguments: isFinalPlan=false
+
+
+SQL ferqi: 0
+
+=== 4. SKEW ===
++-----------+-------+-----+
+|pickup_zone|  count| faiz|
++-----------+-------+-----+
+|         25|2361864|42.37|
+|         76|  22511|  0.4|
+|         36|  22313|  0.4|
+|        135|  22299|  0.4|
+|        121|  22272|  0.4|
++-----------+-------+-----+
+only showing top 5 rows
+
+skew: 1.90 san
+salting: 2.61 san
+ferq: 0 0
+
+=== 5. PERFORMANS ===
+shuffle=200: 1.84 san
+shuffle=8: 1.19 san
+cachesiz: 0.53 san
+cache yaratma: 5.74 san
+cache ile: 0.88 san
+
+=== 6. DATA LAKE ===
+qovluq: 84 fayl: 84
+== Physical Plan ==
+* ColumnarToRow (2)
++- Scan parquet  (1)
+
+
+(1) Scan parquet 
+Output [5]: [district#2693, gedis#2694L, gelir#2695, orta_mesafe#2696, gun#2697]
+Batched: true
+Location: InMemoryFileIndex [file:/home/farhad/de-w5-2026201147/lake_2026201147]
+PartitionFilters: [isnotnull(gun#2697), (gun#2697 = 2026-02-10)]
+ReadSchema: struct<district:string,gedis:bigint,gelir:decimal(22,2),orta_mesafe:decimal(14,6)>
+
+(2) ColumnarToRow [codegen id : 1]
+Input [5]: [district#2693, gedis#2694L, gelir#2695, orta_mesafe#2696, gun#2697]
+
+
++--------+-----+---------+-----------+----------+
+|district|gedis|    gelir|orta_mesafe|       gun|
++--------+-----+---------+-----------+----------+
+| rayon_8|30843|200435.98|   5.000773|2026-02-10|
+| rayon_1| 3030| 19869.86|   5.069997|2026-02-10|
+|rayon_10| 3353| 21818.63|   4.995198|2026-02-10|
+| rayon_7| 3136| 20179.62|   4.918925|2026-02-10|
+|rayon_11| 3154| 20600.93|   5.003586|2026-02-10|
+| rayon_2| 3126| 20447.55|   5.024184|2026-02-10|
+|rayon_12| 3152| 20280.52|   4.956269|2026-02-10|
+| rayon_4| 3160| 20544.35|   4.993930|2026-02-10|
+| rayon_9| 3071| 20010.41|   5.004963|2026-02-10|
+| rayon_5| 3133| 20468.07|   4.992707|2026-02-10|
+| rayon_3| 3404| 22150.01|   5.021959|2026-02-10|
+| rayon_6| 3147| 20347.17|   4.923028|2026-02-10|
++--------+-----+---------+-----------+----------+
+
+duckdb: 0.29 san
+
+http://localhost:4040 ac, screenshot cek, sonra Enter bas
